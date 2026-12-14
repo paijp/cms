@@ -390,7 +390,18 @@ def build_access_report(days=30, gap_min=30):
                  for a in all_articles(draft_dir())}
     threshold = time.time() - days * 86400
     # logrotate で日ごとに access.log-YYYYMMDD(.gz) へ移るので、期間内の古いファイルも読む
-    paths = [p for p in glob.glob(LOG_PATH + '-*') if os.path.getmtime(p) >= threshold]
+    # ログのフォルダは一覧できない(実行権限のみ)ことがあるので、glob に加えて日付のファイル名を直接試す
+    names = set(glob.glob(LOG_PATH + '-*'))
+    for i in range(days + 2):
+        stamp = time.strftime('%Y%m%d', time.localtime(time.time() - i * 86400))
+        names.update((f'{LOG_PATH}-{stamp}', f'{LOG_PATH}-{stamp}.gz'))
+    paths = []
+    for p in names:
+        try:
+            if os.path.getmtime(p) >= threshold:
+                paths.append(p)
+        except OSError:
+            pass
     paths.sort(key=os.path.getmtime)
     paths.append(LOG_PATH)
     # 別サーバ経由で転送されてくる場合、そのサーバの IP は X-Forwarded-For の末尾を訪問者とみなす
