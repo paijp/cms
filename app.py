@@ -42,6 +42,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.request
@@ -349,11 +350,11 @@ def publish_drafts(pub, draft):
 
 # ---------------------------------------------------------------- アクセスログ集計
 
-LOG_PATH = '/var/log/nginx/access.log'
+LOG_PATH = os.environ.get('CMS_ACCESS_LOG', '/var/log/nginx/access.log')
 LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?')
 API_PATHS = ('/api/articles', '/api/articles.php')
 ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check',
-                'access_log', 'reorder', 'duplicate', 'include_hidden')
+                'access_log', 'access_log_archive', 'reorder', 'duplicate', 'include_hidden')
 
 def _short_ua(ua):
     m = re.search(r'(Edg|OPR|Chrome|Firefox|Safari)/(\d+)', ua)
@@ -377,13 +378,31 @@ def _page_label(path, short_map):
         if 'g' in q:     return q['g'] + '/0'
         return 'top/0'
     if u.path in API_PATHS:
-        if any(k in q for k in ('site', 'diff', 'permalink_check', 'short_id_check', 'export', 'access_log')):
+        if any(k in q for k in ('site', 'diff', 'permalink_check', 'short_id_check', 'export', 'access_log', 'access_log_archive')):
             return None
         if 'topic' in q: return 'topic:' + q['topic']
         if 'id' in q:    return art(q['id'], '?/?')
         if 'link' in q:  return q.get('target', '?') + '/link'
         if 'genre' in q: return q['genre'] + '/0'
     return None
+
+ARCHIVE_NAME_RE = re.compile(r'^\d{4}-\d{2}-\d{2}\.txt$')
+
+def accesslog_dir():
+    """週ごとのアクセスログ保存先。既定は site.json と同じフォルダの accesslog/"""
+    return cfg().get('accesslog_dir') or os.path.join(os.path.dirname(config_path()), 'accesslog')
+
+def save_access_snapshot(days=7):
+    """直近 days 日分のアクセスログ(ページ版)を accesslog/YYYY-MM-DD.txt に保存する。
+    nginx のログは数日で消えるので、集計結果だけを残すために定期実行する"""
+    d = accesslog_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    path = os.path.join(d, time.strftime('%Y-%m-%d') + '.txt')
+    head = f'# {time.strftime("%Y-%m-%d %H:%M")} 保存 / 直近{days}日分\n\n'
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(head + build_access_report(days, 30))
+    os.chmod(path, 0o600)
+    return path
 
 def build_access_report(days=30, gap_min=30):
     short_map = {a.get('id', ''): {'genre': a.get('genre', ''), 'short_id': int(a.get('short_id') or 0)}
@@ -647,6 +666,18 @@ def api_articles():
                        for x in all_articles(draft)
                        if x.get('id') != exclude and x.get('genre') == genre and int(x.get('short_id') or 0) == n]
             return respond({'matches': matches})
+        if 'access_log_archive' in a:
+            if not admin: return unauthorized()
+            name = a.get('access_log_archive', '')
+            d = accesslog_dir()
+            if ARCHIVE_NAME_RE.match(name):
+                try:
+                    with open(os.path.join(d, name), encoding='utf-8') as f:
+                        return Response(f.read(), mimetype='text/plain')
+                except OSError:
+                    return respond({'error': 'not found'}, 404)
+            names = sorted((n for n in (os.listdir(d) if os.path.isdir(d) else []) if ARCHIVE_NAME_RE.match(n)), reverse=True)
+            return respond({'files': names})
         if 'access_log' in a:
             if not admin: return unauthorized()
             try:
@@ -1005,6 +1036,11 @@ app.wsgi_app = _StripBase(app.wsgi_app)
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 1 and sys.argv[1] == '--save-accesslog':
+        # 定期実行用: python3 app.py --save-accesslog [日数]
+        with app.app_context():
+            print(save_access_snapshot(int(sys.argv[2]) if len(sys.argv) > 2 else 7))
+        sys.exit(0)
     host = os.environ.get('CMS_HOST', '127.0.0.1')
     port = int(os.environ.get('CMS_PORT', '5090'))
     app.run(host=host, port=port, threaded=True)

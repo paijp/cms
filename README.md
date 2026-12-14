@@ -179,3 +179,11 @@ location /uploads/  { alias /path/to/uploads/; }
 
 `site.json` に `"header_tel": "0120-000-000"` を書くと、ヘッダーのサイト名の横に電話番号が表示されます（スマホでは押すと発信できる `tel:` リンク）。
 `"header_align": "right"` でサイト名と電話番号を右寄せにできます。
+
+## アクセスログの週ごと保存
+
+nginx のログは数日〜数週間で消えるため、管理画面のアクセスログ（集計後の文章）を週ごとに保存できます。
+
+- `python3 app.py --save-accesslog [日数]`（既定7日）で、直近の集計を `accesslog/YYYY-MM-DD.txt`（site.json と同じフォルダ。`accesslog_dir` で変更可）に保存します。
+- cron や systemd timer で週1回実行してください。保存した分は管理画面の「アクセスログ」で選んで表示できます。
+- 環境変数 `CMS_ACCESS_LOG` で nginx のログの場所を変えられます（既定 `/var/log/nginx/access.log`）。

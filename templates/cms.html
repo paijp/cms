@@ -472,6 +472,7 @@ function diffToHTML(text) {
   }).join('\n');
 }
 async function openPublishModal() {
+  document.querySelector('.modal-header').textContent = '公開前の確認 — 下書きと公開版の差分';
   const r = await api('GET', { diff: 1 });
   const overlay = document.getElementById('modalOverlay');
   const pre = document.getElementById('diffText');
@@ -484,13 +485,27 @@ document.getElementById('btnModalClose').onclick = () => document.getElementById
 
 async function openAccessLog() {
   const overlay = document.getElementById('modalOverlay');
-  document.querySelector('.modal-header').textContent = 'アクセスログ（過去30日）';
-  document.getElementById('diffText').textContent = '読み込み中...';
+  const header = document.querySelector('.modal-header');
+  header.innerHTML = 'アクセスログ <select id="accessLogSel" style="margin-left:.6rem;font-size:.85rem;padding:.15rem .3rem"><option value="">過去30日（現在のログ）</option></select>';
   document.getElementById('btnModalPublish').style.display = 'none';
   overlay.classList.add('show');
-  const res = await fetch(API + '?access_log=1&days=30');
-  const text = await res.text();
-  document.getElementById('diffText').textContent = text || '（該当データなし）';
+  const sel = document.getElementById('accessLogSel');
+  const show = async () => {
+    const pre = document.getElementById('diffText');
+    pre.textContent = '読み込み中...';
+    const url = sel.value ? API + '?access_log_archive=' + encodeURIComponent(sel.value) : API + '?access_log=1&days=30';
+    const res = await fetch(url);
+    pre.textContent = (await res.text()) || '（該当データなし）';
+  };
+  sel.onchange = show;
+  show();
+  // 週ごとに保存した過去分（サーバ側で定期保存）を選べるようにする
+  const r = await api('GET', { access_log_archive: 1 });
+  (r.files || []).forEach(n => {
+    const o = document.createElement('option');
+    o.value = n; o.textContent = n.replace('.txt', '') + ' 保存分（7日間）';
+    sel.appendChild(o);
+  });
 }
 document.getElementById('btnModalPublish').onclick = async () => {
   const r = await api('POST', { publish: 1 });
