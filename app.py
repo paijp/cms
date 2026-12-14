@@ -34,6 +34,7 @@ API（/api/articles と /api/uploads。旧URLの .php 付きでも受け付け�
 
 import difflib
 import glob
+import gzip
 import hashlib
 import mimetypes
 import hmac
@@ -349,7 +350,7 @@ def publish_drafts(pub, draft):
 # ---------------------------------------------------------------- アクセスログ集計
 
 LOG_PATH = '/var/log/nginx/access.log'
-LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "[^"]*" "([^"]*)"')
+LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?')
 API_PATHS = ('/api/articles', '/api/articles.php')
 ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check',
                 'access_log', 'reorder', 'duplicate', 'include_hidden')
@@ -387,46 +388,59 @@ def _page_label(path, short_map):
 def build_access_report(days=30, gap_min=30):
     short_map = {a.get('id', ''): {'genre': a.get('genre', ''), 'short_id': int(a.get('short_id') or 0)}
                  for a in all_articles(draft_dir())}
-    try:
-        fh = open(LOG_PATH, encoding='utf-8', errors='replace')
-    except OSError:
-        return f'アクセスログを読み取れません: {LOG_PATH}\n'
     threshold = time.time() - days * 86400
-    events = []
-    with fh:
-        for line in fh:
-            m = LOG_RE.match(line)
-            if not m:
-                continue
-            ip, ts, method, path, status, ua = m.groups()
-            # サブパス配置時は自サイトの行だけを対象にし、接頭辞を外して判定する
-            bp = base()
-            if bp:
-                if path != bp and not path.startswith(bp + '/') and not path.startswith(bp + '?'):
+    # logrotate で日ごとに access.log-YYYYMMDD(.gz) へ移るので、期間内の古いファイルも読む
+    paths = [p for p in glob.glob(LOG_PATH + '-*') if os.path.getmtime(p) >= threshold]
+    paths.sort(key=os.path.getmtime)
+    paths.append(LOG_PATH)
+    # 別サーバ経由で転送されてくる場合、そのサーバの IP は X-Forwarded-For の末尾を訪問者とみなす
+    proxies = set(cfg().get('log_trusted_proxies') or [])
+    events, readable = [], 0
+    for lp in paths:
+        try:
+            fh = gzip.open(lp, 'rt', encoding='utf-8', errors='replace') if lp.endswith('.gz') \
+                else open(lp, encoding='utf-8', errors='replace')
+            readable += 1
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                m = LOG_RE.match(line)
+                if not m:
                     continue
-                path = path[len(bp):] or '/'
-                if path.startswith('?'):
-                    path = '/' + path
-            if status[0] not in '23':
-                continue
-            try:
-                t = datetime.strptime(ts, '%d/%b/%Y:%H:%M:%S %z').timestamp()
-            except ValueError:
-                continue
-            if t < threshold:
-                continue
-            u = urlparse(path)
-            q = parse_qs(u.query, keep_blank_values=True)
-            admin = ((method != 'GET' and u.path != '/api/contact') or u.path.startswith('/cms/')
-                     or any(k in q for k in ADMIN_PARAMS))
-            label = _page_label(path, short_map)
-            if method == 'POST' and u.path == '/api/contact':
-                label = 'contact:sent'
-            if (method == 'GET' or label == 'contact:sent') and label is not None:
-                events.append((ip, _short_ua(ua), t, label, admin))
-            elif admin:
-                # ページラベルは付かないが、セッションを管理者と印付けるためのマーカー
-                events.append((ip, _short_ua(ua), t, None, True))
+                ip, ts, method, path, status, ua, xff = m.groups()
+                if ip in proxies and xff and xff != '-':
+                    ip = xff.split(',')[-1].strip()
+                # サブパス配置時は自サイトの行だけを対象にし、接頭辞を外して判定する
+                bp = base()
+                if bp:
+                    if path != bp and not path.startswith(bp + '/') and not path.startswith(bp + '?'):
+                        continue
+                    path = path[len(bp):] or '/'
+                    if path.startswith('?'):
+                        path = '/' + path
+                if status[0] not in '23':
+                    continue
+                try:
+                    t = datetime.strptime(ts, '%d/%b/%Y:%H:%M:%S %z').timestamp()
+                except ValueError:
+                    continue
+                if t < threshold:
+                    continue
+                u = urlparse(path)
+                q = parse_qs(u.query, keep_blank_values=True)
+                admin = ((method != 'GET' and u.path != '/api/contact') or u.path.startswith('/cms/')
+                         or any(k in q for k in ADMIN_PARAMS))
+                label = _page_label(path, short_map)
+                if method == 'POST' and u.path == '/api/contact':
+                    label = 'contact:sent'
+                if (method == 'GET' or label == 'contact:sent') and label is not None:
+                    events.append((ip, _short_ua(ua), t, label, admin))
+                elif admin:
+                    # ページラベルは付かないが、セッションを管理者と印付けるためのマーカー
+                    events.append((ip, _short_ua(ua), t, None, True))
+    if not readable:
+        return f'アクセスログを読み取れません: {LOG_PATH}\n'
     # (ip, ua) でグルーピング → ギャップでセッション区切り
     events.sort(key=lambda e: (e[0], e[1], e[2]))
     sessions, cur, prev_key, prev_ts = [], [], None, None
