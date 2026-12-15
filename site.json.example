@@ -11,6 +11,8 @@
     "_header_tel": "任意。ヘッダーのサイト名の横に電話番号を表示（tel: リンク付き）。header_align を \"right\" にするとサイト名と電話番号を右寄せ",
     "header_tel": "",
     "header_align": "",
+    "_header_left": "任意。ヘッダーの左端に表示する文字（例: ドメイン名）",
+    "header_left": "",
     "_log_trusted_proxies": "任意。別サーバ(リバースプロキシ)経由で届くアクセスについて、そのサーバの IP を書くと、アクセスログでは X-Forwarded-For の末尾を訪問者の IP とみなす",
     "log_trusted_proxies": [],
     "copyright": "© 2026 サンプル株式会社",

@@ -549,6 +549,7 @@ def render_page(name, preview=False):
     subs = {
         '@@SITE_NAME_HTML@@': c.get('site_name_html') or site,
         '@@HEADER_TEL@@': _header_tel_html(c.get('header_tel')),
+        '@@HEADER_LEFT@@': f'<div class="header-left">{_esc(c["header_left"])}</div>' if c.get('header_left') else '',
         '@@HEADER_CLASS@@': 'align-right' if c.get('header_align') == 'right' else '',
         '@@SITE_NAME@@': site,
         '@@COPYRIGHT@@': _esc(c.get('copyright', '')),
