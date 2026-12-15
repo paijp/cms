@@ -162,6 +162,8 @@ main { flex: 1; padding: 2rem; max-width: 960px; margin: 0 auto; width: 100%; }
   background: #fff; border-radius: 8px; max-width: 800px; width: 100%;
   max-height: 80vh; display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0,0,0,.3);
 }
+.yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
+.yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .modal-header { padding: 1rem 1.5rem; font-weight: 700; color: #1a2a3a; border-bottom: 1px solid #dde2ea; }
 .modal-body { padding: 1rem 1.5rem; overflow: auto; flex: 1; }
 .modal-body pre { font-size: .78rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; }
@@ -239,6 +241,7 @@ const BLOCK_TYPES = [
   { type: 'permalink', label: '固定リンク' },
   { type: 'contact_form', label: 'お問い合わせフォーム' },
   { type: 'file', label: 'PDFファイル' },
+  { type: 'youtube', label: 'YouTube動画' },
 ];
 const TABLE_STYLE_OPTIONS = [
   { value: 'plain',       label: '標準' },
@@ -833,6 +836,29 @@ function buildBlockEditor(block, idx) {
     });
     updPv();
     updNote();
+  } else if (block.type === 'youtube') {
+    const urlInp = document.createElement('input');
+    urlInp.type = 'text';
+    urlInp.placeholder = 'YouTube の URL（共有ボタンのURLやブラウザのアドレスをそのまま貼り付け）';
+    urlInp.value = block.video_id ? 'https://youtu.be/' + block.video_id : '';
+    const status = document.createElement('div');
+    status.style.cssText = 'font-size:.8rem;margin-top:.3rem;';
+    const capInp = document.createElement('input');
+    capInp.type = 'text'; capInp.placeholder = 'キャプション（省略可）'; capInp.value = block.caption || '';
+    capInp.style.marginTop = '.4rem';
+    const pv = document.createElement('div');
+    pv.style.cssText = 'margin-top:.5rem;max-width:480px;';
+    const upd = () => {
+      const raw = urlInp.value.trim(), id = youtubeId(raw);
+      e.blocks[idx].video_id = id;
+      status.innerHTML = !raw ? '' : id ? '<span style="color:#27ae60">✓ 動画を認識しました</span>'
+        : '<span style="color:#c0392b">✗ YouTube の動画URLとして認識できません</span>';
+      pv.innerHTML = id ? youtubeHTML(id, '') : '';
+    };
+    urlInp.oninput = upd;
+    capInp.oninput = ev => { e.blocks[idx].caption = ev.target.value; };
+    bce.appendChild(urlInp); bce.appendChild(status); bce.appendChild(capInp); bce.appendChild(pv);
+    upd();
   } else if (block.type === 'file') {
     const btnCss = 'padding:.3rem .7rem;border:1px solid #ccc;background:#f8f8f8;border-radius:4px;cursor:pointer;font-size:.83rem;white-space:nowrap;';
     const row = document.createElement('div');
@@ -1137,6 +1163,7 @@ function addBlock(type) {
   if (type==='link_from') { block.target_genre=''; block.title=''; block.text=''; }
   if (type==='permalink') { block.slug=''; }
   if (type==='contact_form') { block.thanks=''; }
+  if (type==='youtube') { block.video_id=''; block.caption=''; }
   if (type==='file') { block.src=''; block.name=''; block.size=0; block.thumb=''; }
   state.editing.blocks.push(block);
   renderBlocksEditor();

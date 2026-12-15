@@ -223,7 +223,7 @@ def list_articles(d, genre=None, show_hidden=False, full=False):
             if not full:
                 # ダイジェスト用に「見出し・クロスリンク・固定リンク以外の最初のブロック」を返す
                 prev = next((b for b in blocks
-                             if b.get('type') not in ('heading', 'link_from', 'permalink', 'contact_form', 'file')), None)
+                             if b.get('type') not in ('heading', 'link_from', 'permalink', 'contact_form', 'file', 'youtube')), None)
                 a['blocks'] = [prev] if prev else []
             out.append(a)
         # 他ジャンル記事の link_from ブロック(target_genre==genre)を擬似カードとして追加
@@ -282,6 +282,10 @@ def sanitize_block(b):
         if b.get('decoration') == 'phone-frame':
             o['decoration'] = 'phone-frame'
         return o
+    if t == 'youtube':
+        # 動画IDだけを保存する（URL を丸ごと埋め込まない）
+        vid = s('video_id')
+        return {'type': 'youtube', 'video_id': vid if YOUTUBE_ID_RE.match(vid) else '', 'caption': s('caption')}
     if t == 'file':
         try:
             size = max(0, int(b.get('size') or 0))
@@ -386,6 +390,7 @@ def _page_label(path, short_map):
         if 'genre' in q: return q['genre'] + '/0'
     return None
 
+YOUTUBE_ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 ARCHIVE_NAME_RE = re.compile(r'^\d{4}-\d{2}-\d{2}\.txt$')
 
 def accesslog_dir():

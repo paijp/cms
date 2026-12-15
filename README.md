@@ -187,3 +187,8 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 - `python3 app.py --save-accesslog [日数]`（既定7日）で、直近の集計を `accesslog/YYYY-MM-DD.txt`（site.json と同じフォルダ。`accesslog_dir` で変更可）に保存します。
 - cron や systemd timer で週1回実行してください。保存した分は管理画面の「アクセスログ」で選んで表示できます。
 - 環境変数 `CMS_ACCESS_LOG` で nginx のログの場所を変えられます（既定 `/var/log/nginx/access.log`）。
+
+## YouTube動画ブロック
+
+記事に「YouTube動画」ブロックを置き、YouTube の URL（`watch?v=`、`youtu.be/`、`shorts/`、`live/` など）を貼り付けると、動画が埋め込まれます。
+保存されるのは動画IDだけで、埋め込みはプライバシー強化モード（youtube-nocookie.com）を使います。画面幅に合わせて 16:9 で表示されます。
