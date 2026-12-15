@@ -13,6 +13,7 @@
     "header_align": "",
     "_header_left": "任意。ヘッダーの左端に表示する文字（例: ドメイン名）",
     "header_left": "",
+    "_header_left_html": "任意。header_left を HTML で指定（例: <span class=\"brand-accent\">example</span>.com）",
     "_log_trusted_proxies": "任意。別サーバ(リバースプロキシ)経由で届くアクセスについて、そのサーバの IP を書くと、アクセスログでは X-Forwarded-For の末尾を訪問者の IP とみなす",
     "log_trusted_proxies": [],
     "copyright": "© 2026 サンプル株式会社",
