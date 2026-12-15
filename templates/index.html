@@ -207,7 +207,9 @@ function pushUrl(replace) {
 }
 window.addEventListener('popstate', async (ev) => {
   const st = ev.state || {};
-  if (st.g && st.g !== state.genre) state.genre = st.g;
+  // ジャンルは URL の g= から決める（無ければ先頭ジャンル）。メニューのハイライトと表示を一致させる
+  const g = new URLSearchParams(location.search).get('g');
+  state.genre = (g && GENRES.some(x => x.key === g)) ? g : (st.g || GENRES[0].key);
   state.topic = st.topic || null;
   if (state.topic) {
     await gotoTopic(state.topic, true);
@@ -237,10 +239,28 @@ async function gotoTopic(slug, noPush) {
   if (!noPush) pushUrl(false);
 }
 
+/* 回線が不安定でも「読み込み中...」で止まらないよう、時間制限つきで数回やり直す。
+   それでも失敗したら、再読み込みボタンを表示して処理を打ち切る */
 async function apiFetch(params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const res = await fetch(qs ? `${API}?${qs}` : API);
-  return res.json();
+  const url = qs ? `${API}?${qs}` : API;
+  const waits = [15000, 20000, 30000];
+  for (let i = 0; i < waits.length; i++) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), waits[i]);
+    try {
+      const res = await fetch(url, { signal: ctl.signal });
+      if (res.ok || res.status === 404) return await res.json();
+    } catch (_) {
+      // タイムアウト・通信エラーは次の試行へ
+    } finally {
+      clearTimeout(timer);
+    }
+    if (i < waits.length - 1) await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+  }
+  state.loading = false;
+  document.getElementById('main').innerHTML = `<div class="empty">読み込めませんでした。通信状況をご確認のうえ、再読み込みしてください。<br><br><button type="button" class="meta-back" onclick="location.reload()">再読み込み</button></div>`;
+  throw new Error('load failed');
 }
 
 function render() {
