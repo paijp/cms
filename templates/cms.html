@@ -506,7 +506,7 @@ async function openAccessLog() {
   const r = await api('GET', { access_log_archive: 1 });
   (r.files || []).forEach(n => {
     const o = document.createElement('option');
-    o.value = n; o.textContent = n.replace('.txt', '') + ' 保存分（7日間）';
+    o.value = n; o.textContent = n.replace('.txt', '') + ' 保存分';
     sel.appendChild(o);
   });
 }
