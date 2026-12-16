@@ -30,10 +30,12 @@ function youtubeId(s) {
   const m = s.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/|video\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
   return m ? m[1] : '';
 }
-function youtubeHTML(id, caption) {
+function youtubeHTML(id, caption, duration) {
   if (!/^[A-Za-z0-9_-]{11}$/.test(id || '')) return '';
+  // 動画の長さは YouTube の埋め込みでは再生前に出ないので、手入力された値をキャプション行に添える
+  const dur = duration ? `<span class="yt-duration">▶ ${esc(duration)}</span>` : '';
   return `<div class="yt-frame"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="${esc(caption || 'YouTube動画')}" loading="lazy" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`
-    + (caption ? `<div class="yt-caption">${esc(caption)}</div>` : '');
+    + (caption || dur ? `<div class="yt-caption">${esc(caption || '')}${dur}</div>` : '');
 }
 function mdInline(t, bs) {
   t = esc(t);

@@ -49,6 +49,8 @@ header.align-right { justify-content: flex-end; }
 .yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
 .yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .yt-caption { font-size: .85rem; color: #666; margin-top: .4rem; text-align: center; }
+.yt-duration { display: inline-block; margin-left: .5rem; padding: .05rem .5rem; border-radius: 99px; background: #1c3557; color: #fff; font-size: .75rem; font-weight: 600; letter-spacing: .03em; vertical-align: 1px; }
+.yt-caption .yt-duration:first-child { margin-left: 0; }
 .block-file { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; border: 1px solid #dde2ea; border-radius: 8px; padding: .8rem 1rem; background: #fafbfc; }
 .file-card { display: flex; align-items: center; gap: .8rem; flex: 1; min-width: 12rem; text-decoration: none; color: inherit; }
 .file-icon { flex: none; width: 2.6rem; height: 3.2rem; border-radius: 4px; background: #c0392b; color: #fff; font-size: .75rem; font-weight: 700; display: flex; align-items: flex-end; justify-content: center; padding-bottom: .4rem; }
@@ -538,7 +540,7 @@ function makeBlock(block) {
       div.innerHTML = inner + cap;
     }
   } else if (block.type === 'youtube') {
-    const h = youtubeHTML(block.video_id, block.caption);
+    const h = youtubeHTML(block.video_id, block.caption, block.duration);
     if (!h) return div;
     div.classList.add('block-youtube');
     div.innerHTML = h;

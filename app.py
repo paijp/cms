@@ -285,7 +285,8 @@ def sanitize_block(b):
     if t == 'youtube':
         # 動画IDだけを保存する（URL を丸ごと埋め込まない）
         vid = s('video_id')
-        return {'type': 'youtube', 'video_id': vid if YOUTUBE_ID_RE.match(vid) else '', 'caption': s('caption')}
+        return {'type': 'youtube', 'video_id': vid if YOUTUBE_ID_RE.match(vid) else '', 'caption': s('caption'),
+                'duration': s('duration')[:20]}
     if t == 'file':
         try:
             size = max(0, int(b.get('size') or 0))

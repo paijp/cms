@@ -846,6 +846,11 @@ function buildBlockEditor(block, idx) {
     const capInp = document.createElement('input');
     capInp.type = 'text'; capInp.placeholder = 'キャプション（省略可）'; capInp.value = block.caption || '';
     capInp.style.marginTop = '.4rem';
+    const durInp = document.createElement('input');
+    durInp.type = 'text'; durInp.placeholder = '動画の長さ（例: 3:25、省略可）'; durInp.value = block.duration || '';
+    durInp.maxLength = 20;
+    durInp.style.cssText = 'margin-top:.4rem;max-width:16rem;';
+    durInp.oninput = ev => { e.blocks[idx].duration = ev.target.value; };
     const pv = document.createElement('div');
     pv.style.cssText = 'margin-top:.5rem;max-width:480px;';
     const upd = () => {
@@ -857,7 +862,7 @@ function buildBlockEditor(block, idx) {
     };
     urlInp.oninput = upd;
     capInp.oninput = ev => { e.blocks[idx].caption = ev.target.value; };
-    bce.appendChild(urlInp); bce.appendChild(status); bce.appendChild(capInp); bce.appendChild(pv);
+    bce.appendChild(urlInp); bce.appendChild(status); bce.appendChild(capInp); bce.appendChild(durInp); bce.appendChild(pv);
     upd();
   } else if (block.type === 'file') {
     const btnCss = 'padding:.3rem .7rem;border:1px solid #ccc;background:#f8f8f8;border-radius:4px;cursor:pointer;font-size:.83rem;white-space:nowrap;';
@@ -1163,7 +1168,7 @@ function addBlock(type) {
   if (type==='link_from') { block.target_genre=''; block.title=''; block.text=''; }
   if (type==='permalink') { block.slug=''; }
   if (type==='contact_form') { block.thanks=''; }
-  if (type==='youtube') { block.video_id=''; block.caption=''; }
+  if (type==='youtube') { block.video_id=''; block.caption=''; block.duration=''; }
   if (type==='file') { block.src=''; block.name=''; block.size=0; block.thumb=''; }
   state.editing.blocks.push(block);
   renderBlocksEditor();

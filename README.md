@@ -191,4 +191,4 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 ## YouTube動画ブロック
 
 記事に「YouTube動画」ブロックを置き、YouTube の URL（`watch?v=`、`youtu.be/`、`shorts/`、`live/`、YouTube Studio の `studio.youtube.com/video/…` など）を貼り付けると、動画が埋め込まれます。
-保存されるのは動画IDだけで、埋め込みはプライバシー強化モード（youtube-nocookie.com）を使います。画面幅に合わせて 16:9 で表示されます。
+保存されるのは動画IDだけで、埋め込みはプライバシー強化モード（youtube-nocookie.com）を使います。画面幅に合わせて 16:9 で表示されます。「動画の長さ」を入力すると、キャプションの横に「▶ 3:25」のように表示されます（YouTube の埋め込みでは再生前に長さが出ないため手入力）。
