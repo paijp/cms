@@ -199,6 +199,7 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 
 - ジャンルのタブ・記事カード・「一覧へ」などは普通のリンクです。URL の形（`?g=…&id=…`、`?g=…&link=…`、`?topic=…`）は従来どおりです。
 - JavaScript を使うのはお問い合わせフォームの送信と入力チェックだけです。
+- CSS は `assets/site.css`（`Cache-Control: no-cache`）。ページを開くたびに確認の通信が起きる（変更がなければ 304）ので、アクセスログでは各ページの後に `css` と表示されます。HTML だけを取得するボットには `css` が付きません。
 - 記事ページの `<title>` は「記事名 | サイト名」、本文の冒頭を説明文（meta description）にします。
 - `sitemap.xml`（サブパス配置なら `/sub/sitemap.xml`）に公開中のジャンルと記事の URL を出します。Google Search Console / Bing Webmaster Tools で登録してください。
 - `site.json` の `public_url` を設定すると、canonical とサイトマップの URL がそのドメインになります（同じ内容が複数のドメインで見える場合に、正式な方を検索エンジンに伝えます）。

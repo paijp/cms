@@ -359,6 +359,7 @@ def publish_drafts(pub, draft):
 LOG_PATH = os.environ.get('CMS_ACCESS_LOG', '/var/log/nginx/access.log')
 LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?')
 API_PATHS = ('/api/articles', '/api/articles.php')
+PUBLIC_CSS = 'site.css'
 ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check',
                 'access_log', 'access_log_archive', 'reorder', 'duplicate', 'include_hidden')
 
@@ -383,6 +384,9 @@ def _page_label(path, short_map):
         if 'link' in q:  return q.get('g', '?') + '/link'
         if 'g' in q:     return q['g'] + '/0'
         return 'top/0'
+    if u.path == '/assets/' + PUBLIC_CSS:
+        # 公開ページの CSS。ブラウザや表示まで行う検索エンジンは読むが、HTML だけ取るボットは読まない
+        return 'css'
     if u.path in API_PATHS:
         if any(k in q for k in ('site', 'diff', 'permalink_check', 'short_id_check', 'export', 'access_log', 'access_log_archive')):
             return None
@@ -768,7 +772,11 @@ def cms_page():
 
 @app.route('/assets/<path:name>')
 def assets(name):
-    return send_from_directory(ASSET_DIR, name)
+    resp = send_from_directory(ASSET_DIR, name)
+    if name == PUBLIC_CSS:
+        # 毎回サーバに変更の有無を確認させる（変わっていなければ 304）。読み込みをアクセスログで追えるようにするため
+        resp.headers['Cache-Control'] = 'no-cache'
+    return resp
 
 
 # ---------------------------------------------------------------- 記事 API
