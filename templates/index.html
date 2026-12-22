@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>@@SITE_NAME@@</title>
+<title>@@TITLE@@</title>
+@@HEAD_EXTRA@@
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Hiragino Sans', 'Meiryo', sans-serif; color: #1a1a1a; background: #f7f8fa; min-height: 100vh; }
@@ -17,7 +18,7 @@ header {
   position: relative; z-index: 100;
   box-shadow: 0 2px 8px rgba(0,0,0,.25);
 }
-.logo { font-size: 1.1rem; font-weight: 700; letter-spacing: .03em; cursor: pointer; }
+.logo { font-size: 1.1rem; font-weight: 700; letter-spacing: .03em; color: inherit; text-decoration: none; }
 header.align-right { justify-content: flex-end; }
 .brand { display: flex; align-items: center; flex-wrap: wrap; justify-content: inherit; gap: .2rem 1.2rem; }
 .header-left { margin-right: auto; padding-right: 1rem; font-size: 1.15rem; font-weight: 700; letter-spacing: .04em; color: #fff; white-space: nowrap; }
@@ -82,14 +83,15 @@ nav.genre-nav {
   background: #fff; border-bottom: 1px solid #dde2ea;
   display: flex; overflow-x: auto; padding: 0 2rem;
 }
-nav.genre-nav button {
+nav.genre-nav a {
+  display: inline-block; text-decoration: none;
   padding: .9rem 1.4rem; border: none; background: none;
   font-size: .92rem; color: #555; white-space: nowrap;
   border-bottom: 3px solid transparent; margin-bottom: -1px;
   cursor: pointer; transition: color .15s, border-color .15s, background .15s;
 }
-nav.genre-nav button.active { color: #1c3557; font-weight: 700; border-bottom: 4px solid #f0a500; background: #fff6e0; }
-nav.genre-nav button:hover:not(.active) { color: #1c3557; background: #f4f6f9; }
+nav.genre-nav a.active { color: #1c3557; font-weight: 700; border-bottom: 4px solid #f0a500; background: #fff6e0; }
+nav.genre-nav a:hover:not(.active) { color: #1c3557; background: #f4f6f9; }
 
 /* Main */
 main { flex: 1; padding: 2rem; max-width: 900px; margin: 0 auto; width: 100%; }
@@ -98,7 +100,7 @@ main { flex: 1; padding: 2rem; max-width: 900px; margin: 0 auto; width: 100%; }
 .article-list { display: flex; flex-direction: column; gap: 1rem; }
 .article-card {
   background: #fff; border-radius: 8px; border: 1px solid #dde2ea;
-  padding: 1.25rem 1.5rem; cursor: pointer;
+  padding: 1.25rem 1.5rem; display: block; color: inherit; text-decoration: none;
   transition: box-shadow .15s, transform .1s;
 }
 .article-card:hover { box-shadow: 0 4px 16px rgba(28,53,87,.12); transform: translateY(-2px); }
@@ -145,7 +147,7 @@ main { flex: 1; padding: 2rem; max-width: 900px; margin: 0 auto; width: 100%; }
 /* Detail */
 .article-detail { background: #fff; border-radius: 8px; border: 1px solid #dde2ea; padding: 2rem 2.5rem; }
 .detail-meta { font-size: .8rem; color: #888; margin-bottom: 1.5rem; display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
-.meta-back { padding: .25rem .75rem; border: 1px solid #cdd3da; border-radius: 99px; background: #fff; color: #1c3557; font-size: .8rem; font-weight: 600; cursor: pointer; }
+.meta-back { display: inline-block; text-decoration: none; padding: .25rem .75rem; border: 1px solid #cdd3da; border-radius: 99px; background: #fff; color: #1c3557; font-size: .8rem; font-weight: 600; cursor: pointer; }
 .meta-back:hover { background: #f4f6f9; border-color: #1c3557; }
 
 /* Expanded list (ホーム) */
@@ -157,319 +159,28 @@ main { flex: 1; padding: 2rem; max-width: 900px; margin: 0 auto; width: 100%; }
 
 /* Misc */
 .empty { text-align: center; color: #aaa; padding: 3rem 0; }
-.loading { text-align: center; color: #888; padding: 2rem 0; }
 footer { background: #1c3557; color: rgba(255,255,255,.6); text-align: center; font-size: .8rem; padding: 1.25rem; margin-top: auto; }
 </style>
 </head>
 <body>
 <div id="app">
   <header class="@@HEADER_CLASS@@">
-    @@HEADER_LEFT@@<div class="brand"><div class="logo" id="logoBtn">@@SITE_NAME_HTML@@</div>@@HEADER_TEL@@</div>
-    <div id="headerActions"></div>
+    @@HEADER_LEFT@@<div class="brand"><a class="logo" href="@@BASE@@/">@@SITE_NAME_HTML@@</a>@@HEADER_TEL@@</div>
   </header>
-@@HERO@@  <nav class="genre-nav" id="genreNav"></nav>
-  <main id="main"></main>
+@@HERO@@  <nav class="genre-nav">@@NAV@@</nav>
+  <main id="main">@@MAIN@@</main>
   <footer>@@COPYRIGHT@@</footer>
 </div>
-<script src="@@BASE@@/assets/cms-render.js?v=@@ASSET_VER@@"></script>
 <script>
-const BASE = '@@BASE@@';
-const API = BASE + '/api/articles';
-const GENRES = @@GENRES_JSON@@;
-const IS_PREVIEW = @@IS_PREVIEW@@;
-
-let state = { view: 'list', genre: GENRES[0].key, articles: [], current: null, linkDetail: null, topic: null, loading: false };
-
-function readUrl() {
-  const p = new URLSearchParams(location.search);
-  const g = p.get('g');
-  if (g && GENRES.some(x => x.key === g)) state.genre = g;
-  return { id: p.get('id'), link: p.get('link'), topic: p.get('topic') };
-}
-function pushUrl(replace) {
-  const p = new URLSearchParams();
-  // topic (permalink) が有効なら g/id は付けず短いURLで保持する
-  if (state.topic) {
-    p.set('topic', state.topic);
-  } else {
-    // 先頭ジャンル（ホーム）の一覧はパラメータなしの "/" で表す
-    const isHomeList = state.view === 'list' && state.genre === GENRES[0].key;
-    if (!isHomeList) p.set('g', state.genre);
-    if (state.view === 'detail' && state.current) p.set('id', state.current.id);
-    if (state.view === 'link_detail' && state.linkDetail) p.set('link', state.linkDetail.src_id);
-  }
-  const qs = p.toString();
-  const url = qs ? ('?' + qs) : '@@BASE@@/';
-  const st = {
-    view: state.view, g: state.genre,
-    id: state.current?.id || null,
-    link: state.linkDetail?.src_id || null,
-    topic: state.topic || null,
-  };
-  if (replace) history.replaceState(st, '', url);
-  else history.pushState(st, '', url);
-}
-window.addEventListener('popstate', async (ev) => {
-  const st = ev.state || {};
-  // ジャンルは URL の g= から決める（無ければ先頭ジャンル）。メニューのハイライトと表示を一致させる
-  const g = new URLSearchParams(location.search).get('g');
-  state.genre = (g && GENRES.some(x => x.key === g)) ? g : (st.g || GENRES[0].key);
-  state.topic = st.topic || null;
-  if (state.topic) {
-    await gotoTopic(state.topic, true);
-  } else if (st.view === 'link_detail' && st.link) {
-    await gotoLinkById(st.link, true);
-  } else if (st.view === 'detail' && st.id) {
-    state.loading = true; state.view = 'detail'; render();
-    state.current = await apiFetch({ id: st.id });
-    state.loading = false; render();
-  } else {
-    await gotoList(true);
-  }
-});
-
-async function gotoTopic(slug, noPush) {
-  state.view = 'detail'; state.loading = true; state.topic = slug; render();
-  const a = await apiFetch({ topic: slug });
-  state.loading = false;
-  if (!a || a.error) {
-    state.topic = null; state.current = null;
-    document.getElementById('main').innerHTML = '<div class="empty">記事が見つかりません。</div>';
-    return;
-  }
-  state.current = a;
-  if (a.genre) state.genre = a.genre;
-  render();
-  if (!noPush) pushUrl(false);
-}
-
-/* 回線が不安定でも「読み込み中...」で止まらないよう、時間制限つきで数回やり直す。
-   それでも失敗したら、再読み込みボタンを表示して処理を打ち切る */
-async function apiFetch(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  const url = qs ? `${API}?${qs}` : API;
-  const waits = [15000, 20000, 30000];
-  for (let i = 0; i < waits.length; i++) {
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), waits[i]);
-    try {
-      const res = await fetch(url, { signal: ctl.signal });
-      if (res.ok || res.status === 404) return await res.json();
-    } catch (_) {
-      // タイムアウト・通信エラーは次の試行へ
-    } finally {
-      clearTimeout(timer);
-    }
-    if (i < waits.length - 1) await new Promise(r => setTimeout(r, 1000 * (i + 1)));
-  }
-  state.loading = false;
-  document.getElementById('main').innerHTML = `<div class="empty">読み込めませんでした。通信状況をご確認のうえ、再読み込みしてください。<br><br><button type="button" class="meta-back" onclick="location.reload()">再読み込み</button></div>`;
-  throw new Error('load failed');
-}
-
-function render() {
-  renderGenreNav();
-  renderHeader();
-  renderMain();
-}
-
-function renderGenreNav() {
-  const nav = document.getElementById('genreNav');
-  nav.innerHTML = GENRES.map(g =>
-    `<button class="${g.key===state.genre?'active':''}" data-g="${g.key}">${esc(g.label)}</button>`
-  ).join('') + (IS_PREVIEW ? '<span class="preview-label" title="管理者としてログイン中のため下書きを表示しています。公開するには管理画面の「公開」を押してください">(プレビュー版)</span>' : '');
-  nav.querySelectorAll('button').forEach(b =>
-    b.addEventListener('click', () => { state.genre = b.dataset.g; gotoList(); })
-  );
-}
-
-function renderHeader() {
-  document.getElementById('logoBtn').onclick = () => { state.genre = GENRES[0].key; gotoList(); };
-  document.getElementById('headerActions').innerHTML = '';
-}
-
-/* 記事ページの日付行。左端に「一覧へ」を置く */
-function detailMetaHTML(genreLabel, a) {
-  return `<div class="detail-meta"><button type="button" class="meta-back" id="btnBack">← 一覧へ</button><span>${esc(genreLabel)} ・ 投稿日: ${fmtDate(a.created_at)} ・ 更新日: ${fmtDate(a.updated_at)}</span></div>`;
-}
-
-function renderMain() {
-  const main = document.getElementById('main');
-  if (state.loading) { main.innerHTML = '<div class="loading">読み込み中...</div>'; return; }
-  if (state.view === 'list')        renderList(main);
-  if (state.view === 'detail')      renderDetail(main);
-  if (state.view === 'link_detail') renderLinkDetail(main);
-}
-
-/* List */
-function genreOf(key) { return GENRES.find(g => g.key === key) || {}; }
-function isExpandGenre(key) { return !!genreOf(key).expand; }
-
-async function gotoList(noPush) {
-  state.view = 'list'; state.current = null; state.topic = null; state.loading = true; render();
-  const params = { genre: state.genre };
-  if (isExpandGenre(state.genre)) params.full = 1;
-  state.articles = await apiFetch(params);
-  state.loading = false; render();
-  if (!noPush) pushUrl(false);
-}
-
-/* 展開表示（ホームなど expand ジャンル）: 各記事を全ブロック並べて表示。詳細ページなし */
-function renderExpandedList(main) {
-  if (!state.articles.length) { main.innerHTML = '<div class="empty">記事がありません。</div>'; return; }
-  main.innerHTML = '';
-  state.articles.forEach(a => {
-    const art = document.createElement('article');
-    art.className = 'article-detail expanded-article';
-    const head = document.createElement('h2');
-    head.className = 'expanded-title';
-    head.textContent = a.title || '';
-    art.appendChild(head);
-    if (a.cross_link) {
-      // クロスリンクは 文章 + 元記事へのリンク として展開
-      const body = document.createElement('div');
-      body.className = 'block block-text';
-      body.innerHTML = `<div class="md-body">${mdText(a.blocks?.[0]?.content || '', boldStyleOf(a))}</div>`;
-      art.appendChild(body);
-      const p = document.createElement('p');
-      p.className = 'expanded-more';
-      const linkText = a.src_title || (genreOf(a.src_genre).label || a.src_genre);
-      p.innerHTML = `詳しくは <a href="#">${esc(linkText)}</a> をご覧下さい`;
-      p.querySelector('a').onclick = async (ev) => {
-        ev.preventDefault();
-        state.genre = a.src_genre;
-        state.topic = null; state.loading = true; state.view = 'detail'; render();
-        state.current = await apiFetch({ id: a.id });
-        state.loading = false; render();
-        pushUrl(false);
-      };
-      art.appendChild(p);
-    } else {
-      (a.blocks || []).forEach(b => {
-        if (b.type === 'link_from' || b.type === 'permalink') return;
-        art.appendChild(makeBlock(b));
-      });
-    }
-    main.appendChild(art);
-  });
-}
-
-function renderList(main) {
-  if (isExpandGenre(state.genre)) { renderExpandedList(main); return; }
-  if (!state.articles.length) { main.innerHTML = '<div class="empty">記事がありません。</div>'; return; }
-  const genreLabel = GENRES.find(g => g.key === state.genre)?.label || '';
-  main.innerHTML = '<div class="article-list" id="articleList"></div>';
-  const list = document.getElementById('articleList');
-  state.articles.forEach(a => {
-    const card = document.createElement('div');
-    card.className = 'article-card';
-    const b = a.blocks?.[0];
-    let preview = '';
-    if (b?.type === 'heading') preview = `<strong>${esc(b.content||'')}</strong>`;
-    else if (b?.type === 'text') { const t = (b.content||'').replace(/\n/g,' '); preview = esc(t.length>120?t.slice(0,120)+'…':t); }
-    else if (b?.type === 'image') preview = `<em style="color:#888">📷 画像</em>`;
-    else if (b?.type === 'table') preview = `<em style="color:#888">📋 表</em>`;
-    card.innerHTML = `<div class="card-meta">${esc(genreLabel)} ・ ${fmtDate(a.created_at)}</div>
-      <div class="card-title">${esc(a.title)}</div>
-      <div class="card-preview">${preview}</div>`;
-    card.onclick = () => {
-      if (a.cross_link) gotoLink(a);
-      else gotoDetail(a);
-    };
-    list.appendChild(card);
-  });
-}
-
-/* Cross-link detail */
-async function gotoLink(listItem, noPush) {
-  state.view = 'link_detail'; state.topic = null;
-  state.linkDetail = {
-    src_id: listItem.id,
-    src_genre: listItem.src_genre,
-    src_title: listItem.src_title || '',
-    title: listItem.title,
-    text: listItem.blocks?.[0]?.content || '',
-    created_at: listItem.created_at,
-    updated_at: listItem.updated_at,
-  };
-  render();
-  if (!noPush) pushUrl(false);
-}
-async function gotoLinkById(srcId, noPush) {
-  state.view = 'link_detail'; state.loading = true; render();
-  const r = await apiFetch({ link: srcId, target: state.genre });
-  state.loading = false;
-  if (!r || r.error) { await gotoList(true); return; }
-  state.linkDetail = r;
-  render();
-  if (!noPush) pushUrl(false);
-}
-function renderLinkDetail(main) {
-  const d = state.linkDetail;
-  if (!d) { main.innerHTML = '<div class="empty">記事が見つかりません。</div>'; return; }
-  const genreLabel = GENRES.find(g => g.key === state.genre)?.label || '';
-  const linkText = d.src_title || (GENRES.find(g => g.key === d.src_genre)?.label || d.src_genre);
-  main.innerHTML = `<div class="article-detail">
-    ${detailMetaHTML(genreLabel, d)}
-    <h1 style="font-size:1.5rem;font-weight:700;color:#1c3557;margin-bottom:1.25rem;">${esc(d.title||'')}</h1>
-    <div class="block block-text"><div class="md-body">${mdText(d.text||'', boldStyleOf(d))}</div></div>
-    <p style="margin-top:1.5rem;font-size:.95rem;">詳しくは <a href="#" id="linkToSrc" style="color:#1c6fa8;font-weight:700;text-decoration:underline">${esc(linkText)}</a> をご覧下さい</p>
-  </div>`;
-  document.getElementById('btnBack').onclick = () => gotoList();
-  document.getElementById('linkToSrc').onclick = async (ev) => {
-    ev.preventDefault();
-    state.genre = d.src_genre;
-    state.loading = true; state.view = 'detail'; state.linkDetail = null; render();
-    state.current = await apiFetch({ id: d.src_id });
-    state.loading = false; render();
-    pushUrl(false);
-  };
-}
-
-/* Detail */
-async function gotoDetail(article, noPush) {
-  state.view = 'detail'; state.topic = null; state.loading = true; render();
-  state.current = await apiFetch({ id: article.id });
-  state.loading = false; render();
-  if (!noPush) pushUrl(false);
-}
-
-function renderDetail(main) {
-  const a = state.current;
-  if (!a) { main.innerHTML = '<div class="empty">記事が見つかりません。</div>'; return; }
-  const genreLabel = GENRES.find(g => g.key === a.genre)?.label || '';
-  main.innerHTML = `<div class="article-detail">
-    ${detailMetaHTML(genreLabel, a)}
-    <h1 style="font-size:1.5rem;font-weight:700;color:#1c3557;margin-bottom:1.25rem;">${esc(a.title||'')}</h1>
-    <div id="blockOutput"></div></div>`;
-  document.getElementById('btnBack').onclick = () => gotoList();
-  const out = document.getElementById('blockOutput');
-  (a.blocks||[]).forEach(b => {
-    // 元記事を開いたとき、クロスリンク/固定リンクブロックはこのページには表示しない
-    if (b.type === 'link_from' || b.type === 'permalink') return;
-    out.appendChild(makeBlock(b));
-  });
-}
-
-/* お問い合わせフォーム */
-const CONTACT_THANKS_DEFAULT = '**メッセージが送信されました。**\n\n入力いただいたメールアドレス宛に、追ってご連絡を差し上げますので、お待ちください。\nメールアドレスが間違っているなど、内容によってはご連絡できない場合があります。';
-function renderContactForm(div, block) {
-  div.innerHTML = `
-    <form class="contact-form" novalidate>
-      <label for="cfFrom">お客様のメールアドレス</label>
-      <input type="email" id="cfFrom" name="from" maxlength="200" autocomplete="email">
-      <div class="cf-msg" id="cfFromMsg"></div>
-      <label for="cfBody">本文</label>
-      <textarea id="cfBody" name="body" rows="8" maxlength="5000"></textarea>
-      <div class="cf-msg" id="cfBodyMsg"></div>
-      <div class="cf-error" id="cfError"></div>
-      <button type="submit" class="cf-submit">送信</button>
-    </form>`;
+/* お問い合わせフォーム（ページ本体はサーバで組み立て済み。JavaScript はフォームの送信と入力チェックだけ） */
+document.querySelectorAll('.block-contact').forEach(div => {
   const form = div.querySelector('form');
+  if (!form) return;
   const fields = { from: form.elements.from, body: form.elements.body };
-  const msgOf = k => div.querySelector(k === 'from' ? '#cfFromMsg' : '#cfBodyMsg');
+  const msgOf = k => form.querySelector(`.cf-msg[data-for="${k}"]`);
+  const errBox = form.querySelector('.cf-error');
   const clear = k => { fields[k].classList.remove('cf-invalid'); msgOf(k).textContent = ''; };
-  Object.keys(fields).forEach(k => fields[k].addEventListener('input', () => { clear(k); div.querySelector('#cfError').textContent = ''; }));
+  Object.keys(fields).forEach(k => fields[k].addEventListener('input', () => { clear(k); errBox.textContent = ''; }));
   const showErrors = (errs, summary) => {
     Object.keys(fields).forEach(clear);
     let first = null;
@@ -478,7 +189,7 @@ function renderContactForm(div, block) {
       fields[k].classList.add('cf-invalid'); msgOf(k).textContent = m;
       if (!first) first = fields[k];
     });
-    div.querySelector('#cfError').textContent = summary || '';
+    errBox.textContent = summary || '';
     if (first) { first.scrollIntoView({ behavior: 'smooth', block: 'center' }); first.focus(); }
   };
   form.addEventListener('submit', async (ev) => {
@@ -495,94 +206,20 @@ function renderContactForm(div, block) {
     const btn = form.querySelector('.cf-submit');
     btn.disabled = true; btn.textContent = '送信中...';
     try {
-      const res = await fetch(BASE + '/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      const res = await fetch('@@BASE@@/api/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       const r = await res.json().catch(() => ({}));
       if (!res.ok) {
         showErrors(r.fields || {}, r.error || '送信できませんでした。時間をおいて再度お試しください。');
         btn.disabled = false; btn.textContent = '送信'; return;
       }
-      div.innerHTML = `<div class="cf-thanks md-body">${mdText(block.thanks || CONTACT_THANKS_DEFAULT, '')}</div>`;
+      div.innerHTML = div.querySelector('.cf-thanks-tpl').innerHTML;
       div.scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (e) {
       showErrors({}, '送信できませんでした。通信状況をご確認のうえ、再度お試しください。');
       btn.disabled = false; btn.textContent = '送信';
     }
   });
-}
-
-function makeBlock(block) {
-  const div = document.createElement('div');
-  div.className = 'block';
-  if (block.type === 'heading') {
-    div.classList.add('block-heading');
-    div.innerHTML = `<h2>${esc(block.content||'')}</h2>`;
-  } else if (block.type === 'text') {
-    div.classList.add('block-text');
-    div.innerHTML = `<div class="md-body">${mdText(block.content||'', boldStyleOf(block))}</div>`;
-  } else if (block.type === 'table') {
-    div.classList.add('block-table');
-    div.innerHTML = tableHTML(block.markdown||'', block.style||'plain');
-  } else if (block.type === 'image') {
-    div.classList.add('block-image');
-    if (block.decoration === 'phone-frame') div.classList.add('phone-frame');
-    if (!block.src) {
-      div.innerHTML = `<div style="background:#eee;padding:2rem;text-align:center;color:#aaa;border-radius:6px;">画像なし</div>`;
-    } else {
-      const imgHtml = `<img src="${esc(block.src)}" alt="${esc(block.caption||'')}">`;
-      const inner = block.decoration === 'phone-frame'
-        ? `<div class="phone">
-             <div class="phone-statusbar"><div class="dynamic-island"></div></div>
-             <div class="phone-screen">${imgHtml}</div>
-             <div class="phone-indicator"><span></span></div>
-           </div>`
-        : imgHtml;
-      const cap = block.caption ? `<div class="img-caption">${esc(block.caption)}</div>` : '';
-      div.innerHTML = inner + cap;
-    }
-  } else if (block.type === 'youtube') {
-    const h = youtubeHTML(block.video_id, block.caption, block.duration);
-    if (!h) return div;
-    div.classList.add('block-youtube');
-    div.innerHTML = h;
-  } else if (block.type === 'file') {
-    if (!block.src) return div;
-    div.classList.add('block-file');
-    const name = block.name || 'ダウンロード';
-    const size = block.size ? (block.size >= 1048576 ? (block.size / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(block.size / 1024)) + 'KB') : '';
-    const fname = name.replace(/[\\/:*?"<>|]/g, '_') + '.pdf';
-    div.innerHTML = `
-      <a class="file-card" href="${esc(block.src)}" target="_blank" rel="noopener">
-        ${block.thumb ? `<img class="file-thumb" src="${esc(block.thumb)}" alt="${esc(name)} 1ページ目" loading="lazy">` : '<span class="file-icon">PDF</span>'}
-        <span class="file-meta"><span class="file-name">${esc(name)}</span><span class="file-size">PDF${size ? ' ・ ' + size : ''}</span></span>
-      </a>
-      <a class="file-dl" href="${esc(block.src)}" download="${esc(fname)}">ダウンロード</a>`;
-  } else if (block.type === 'contact_form') {
-    div.classList.add('block-contact');
-    renderContactForm(div, block);
-  }
-  return div;
-}
-
-/* 初期表示: URLパラメータから復元 */
-(async () => {
-  const { id, link, topic } = readUrl();
-  if (topic) {
-    await gotoTopic(topic, true);
-    pushUrl(true);
-  } else if (link) {
-    await gotoLinkById(link, true);
-    pushUrl(true);
-  } else if (id) {
-    state.view = 'detail'; state.loading = true; render();
-    state.current = await apiFetch({ id });
-    state.loading = false; render();
-    pushUrl(true);
-  } else {
-    // トップページ: 先頭ジャンル（expand 指定なら全記事を展開表示、それ以外は通常の一覧）
-    await gotoList(true);
-    pushUrl(true);
-  }
-})();
+});
 </script>
 </body>
 </html>

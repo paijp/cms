@@ -709,7 +709,7 @@ function buildBlockEditor(block, idx) {
     const pv = document.createElement('div');
     pv.className = 'md-preview';
     bce.appendChild(pv);
-    const upd = () => { pv.innerHTML = mdText(e.blocks[idx].content||'', boldStyleOf(e.blocks[idx])); };
+    const upd = () => serverPreview(pv, e.blocks[idx]);
     ta.oninput = ev => { e.blocks[idx].content = ev.target.value; upd(); };
     opts.querySelectorAll('input').forEach(inp => {
       inp.oninput = ev => {
@@ -734,7 +734,7 @@ function buildBlockEditor(block, idx) {
     const pv = document.createElement('div');
     pv.className = 'md-preview';
     bce.appendChild(pv);
-    const upd = () => { pv.innerHTML = tableHTML(e.blocks[idx].markdown||'', e.blocks[idx].style||'plain'); };
+    const upd = () => serverPreview(pv, e.blocks[idx]);
     ta.oninput = ev => { e.blocks[idx].markdown = ev.target.value; upd(); };
     opts.querySelector('select').onchange = ev => { e.blocks[idx].style = ev.target.value; upd(); };
     upd();
@@ -825,7 +825,7 @@ function buildBlockEditor(block, idx) {
     const pv = document.createElement('div');
     pv.className = 'md-preview';
     bce.appendChild(pv);
-    const updPv = () => { pv.innerHTML = mdText(e.blocks[idx].text||'', boldStyleOf(e.blocks[idx])); };
+    const updPv = () => serverPreview(pv, e.blocks[idx]);
     ta.oninput = ev => { e.blocks[idx].text = ev.target.value; updPv(); };
     bopts.querySelectorAll('input').forEach(inp => {
       inp.oninput = ev => {
@@ -858,7 +858,7 @@ function buildBlockEditor(block, idx) {
       e.blocks[idx].video_id = id;
       status.innerHTML = !raw ? '' : id ? '<span style="color:#27ae60">✓ 動画を認識しました</span>'
         : '<span style="color:#c0392b">✗ YouTube の動画URLとして認識できません</span>';
-      pv.innerHTML = id ? youtubeHTML(id, '') : '';
+      serverPreview(pv, { type: 'youtube', video_id: id });
     };
     urlInp.oninput = upd;
     capInp.oninput = ev => { e.blocks[idx].caption = ev.target.value; };
@@ -958,6 +958,22 @@ function refreshImgPreview(bce, idx) {
     if (!img) { img = document.createElement('img'); img.className = 'img-preview'; bce.appendChild(img); }
     img.src = src;
   } else if (img) { img.remove(); }
+}
+
+/* ---- 編集中のプレビュー ----
+   表示の決まりは公開ページと共通（サーバの render.py）。入力が落ち着いてからサーバに HTML を頼む */
+const RENDER_API = '@@BASE@@/api/render';
+const previewTimers = new WeakMap();
+function serverPreview(pv, block) {
+  clearTimeout(previewTimers.get(pv));
+  previewTimers.set(pv, setTimeout(async () => {
+    try {
+      const res = await fetch(RENDER_API, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                            body: JSON.stringify({ block }), credentials: 'same-origin' });
+      const j = await res.json();
+      pv.innerHTML = j.html || '';
+    } catch (_) { /* 通信できないときは前のプレビューのまま */ }
+  }, pv.innerHTML ? 300 : 0));
 }
 
 /* ---- 画像アップロード / ピッカー ---- */

@@ -49,6 +49,7 @@ import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote, urlparse
 
+import render as R
 from flask import Flask, Response, g, jsonify, redirect, request, send_from_directory
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -521,13 +522,14 @@ def _esc(s):
     return (str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
             .replace('"', '&quot;').replace("'", '&#039;'))
 
-def _hero_html(c):
+def _hero_html(c, tag='h1'):
     """tagline があればヘッダー下に大きく表示。tagline_html でHTML指定も可（site.json は管理者が書くもの）"""
+    tag_name = tag
     tag = c.get('tagline_html') or (_esc(c['tagline']) if c.get('tagline') else '')
     if not tag:
         return ''
     return ('  <section class="hero"><div class="hero-inner">'
-            f'<h1 class="hero-tagline">{tag}</h1>'
+            f'<{tag_name} class="hero-tagline">{tag}</{tag_name}>'
             '</div></section>\n')
 
 def _header_tel_html(tel):
@@ -538,7 +540,7 @@ def _header_tel_html(tel):
         return ''
     return f'<a class="header-tel" href="tel:{digits}">{_esc(tel)}</a>'
 
-def render_page(name, preview=False):
+def render_page(name, extra=None, hero_tag='h1'):
     c = cfg()
     with open(os.path.join(TEMPLATE_DIR, name), encoding='utf-8') as f:
         html = f.read()
@@ -558,12 +560,15 @@ def render_page(name, preview=False):
         '@@COPYRIGHT@@': _esc(c.get('copyright', '')),
         '@@ASSET_VER@@': ver,
         # </script> 混入を防ぐため < をエスケープ
+        # 管理画面用。</script> 混入を防ぐため < をエスケープ
         '@@GENRES_JSON@@': json.dumps(genres(), ensure_ascii=False).replace('<', '\\u003c'),
-        '@@IS_PREVIEW@@': 'true' if preview else 'false',
         '@@BASE@@': base(),
-        '@@HERO@@': _hero_html(c),
+        '@@HERO@@': _hero_html(c, hero_tag),
     }
+    # 記事の本文などは最後に差し込む（本文中の @@...@@ がほかの置換の対象にならないように）
     for k, v in subs.items():
+        html = html.replace(k, v)
+    for k, v in (extra or {}).items():
         html = html.replace(k, v)
     resp = Response(html, mimetype='text/html')
     resp.headers['Cache-Control'] = 'no-store'
@@ -574,6 +579,156 @@ def _simple_page(status, title, body):
             '<body style="font-family:sans-serif;text-align:center;padding:4rem;color:#555">'
             + body + '</body></html>')
     return Response(html, status=status, mimetype='text/html')
+
+def _abs_url(path_qs):
+    """検索エンジン向けの絶対URL。site.json の public_url（例: https://example.com/sub）を優先する"""
+    root = (cfg().get('public_url') or (request.url_root.rstrip('/') + base())).rstrip('/')
+    return root + path_qs[len(base()):]
+
+def _public_view(admin):
+    """公開ページの中身をサーバで組み立てる。戻り値: (title, description, canonical, nav_key, main_html, status)"""
+    c, b = cfg(), base()
+    d = draft_dir() if admin else pub_dir()
+    gl = genres()
+    keys = [x.get('key') for x in gl]
+    label = {x.get('key'): x.get('label', '') for x in gl}
+    first = keys[0] if keys else ''
+    g = request.args.get('g', '')
+    active = g if g in keys else first
+    site = c.get('site_name', '')
+    tz = c.get('timezone') or 'Asia/Tokyo'
+    not_found = ('<div class="empty">記事が見つかりません。</div>')
+
+    def list_url(k):
+        return R.qs_url(b, g=None if k == first else k)
+
+    def meta(genre_label, art, back_key):
+        return (f'<div class="detail-meta"><a class="meta-back" href="{R.esc(list_url(back_key))}">← 一覧へ</a>'
+                f'<span>{R.esc(genre_label)} ・ 投稿日: {R.fmt_date(art.get("created_at"), tz)}'
+                f' ・ 更新日: {R.fmt_date(art.get("updated_at"), tz)}</span></div>')
+
+    def title_h1(t):
+        return f'<h1 style="font-size:1.5rem;font-weight:700;color:#1c3557;margin-bottom:1.25rem;">{R.esc(t)}</h1>'
+
+    def more_link(href, text):
+        return (f'<p class="expanded-more">詳しくは <a href="{R.esc(href)}">{R.esc(text)}</a> をご覧下さい</p>')
+
+    # 記事ページ
+    i = request.args.get('id', '')
+    if i:
+        art = load_article(d, i)
+        if not art or art.get('hidden'):
+            return site, '', None, active, not_found, 404
+        ag = art.get('genre') if art.get('genre') in keys else active
+        blocks = [x for x in art.get('blocks') or [] if x.get('type') not in ('link_from', 'permalink')]
+        html = (f'<div class="article-detail">{meta(label.get(ag, ""), art, ag)}{title_h1(art.get("title", ""))}'
+                f'{R.blocks_html(blocks)}</div>')
+        return (f'{art.get("title", "")} | {site}', R.first_text(blocks),
+                R.qs_url(b, g=ag, id=art.get('id')), ag, html, 200)
+
+    # 他ジャンルからのリンク（クロスリンク）ページ
+    link = request.args.get('link', '')
+    if link:
+        src = load_article(d, link)
+        lb = next((x for x in (src or {}).get('blocks') or []
+                   if x.get('type') == 'link_from' and x.get('target_genre') == active), None)
+        if src and not src.get('hidden') and lb:
+            t = lb.get('title') or src.get('title', '')
+            src_label = src.get('title') or label.get(src.get('genre'), src.get('genre', ''))
+            html = (f'<div class="article-detail">{meta(label.get(active, ""), src, active)}{title_h1(t)}'
+                    f'<div class="block block-text"><div class="md-body">{R.md_text(lb.get("text"), R.bold_style_of(lb))}</div></div>'
+                    f'{more_link(R.qs_url(b, g=src.get("genre"), id=src.get("id")), src_label)}</div>')
+            return (f'{t} | {site}', R.plain_text(lb.get('text')),
+                    R.qs_url(b, g=active, link=src.get('id')), active, html, 200)
+
+    # 一覧（expand のジャンルは全記事を展開して並べる）
+    expand = next((bool(x.get('expand')) for x in gl if x.get('key') == active), False)
+    arts = list_articles(d, active or None, False, expand)
+    title = site if active == first else f'{label.get(active, "")} | {site}'
+    desc = re.sub(r'<[^>]+>', '', c.get('tagline_html') or c.get('tagline') or '') if active == first else ''
+    if not arts:
+        return title, desc, list_url(active), active, '<div class="empty">記事がありません。</div>', 200
+    out = []
+    if expand:
+        for a in arts:
+            out.append(f'<article class="article-detail expanded-article"><h2 class="expanded-title">{R.esc(a.get("title"))}</h2>')
+            if a.get('cross_link'):
+                bl = (a.get('blocks') or [{}])[0]
+                out.append(f'<div class="block block-text"><div class="md-body">{R.md_text(bl.get("content"), R.bold_style_of(a))}</div></div>')
+                out.append(more_link(R.qs_url(b, g=a.get('src_genre'), id=a.get('id')),
+                                     a.get('src_title') or label.get(a.get('src_genre'), a.get('src_genre', ''))))
+            else:
+                out.append(R.blocks_html([x for x in a.get('blocks') or [] if x.get('type') not in ('link_from', 'permalink')]))
+            out.append('</article>')
+    else:
+        out.append('<div class="article-list">')
+        for a in arts:
+            href = (R.qs_url(b, g=active, link=a.get('id')) if a.get('cross_link')
+                    else R.qs_url(b, g=active, id=a.get('id')))
+            out.append(f'<a class="article-card" href="{R.esc(href)}">'
+                       f'<div class="card-meta">{R.esc(label.get(active, ""))} ・ {R.fmt_date(a.get("created_at"), tz)}</div>'
+                       f'<div class="card-title">{R.esc(a.get("title"))}</div>'
+                       f'<div class="card-preview">{R.card_preview((a.get("blocks") or [None])[0])}</div></a>')
+        out.append('</div>')
+    return title, desc, list_url(active), active, ''.join(out), 200
+
+def render_public(admin):
+    title, desc, canonical, nav_key, main_html, status = _public_view(admin)
+    b = base()
+    gl = genres()
+    first = gl[0].get('key') if gl else ''
+    nav = ''.join(
+        f'<a class="{"active" if x.get("key") == nav_key else ""}" href="{R.esc(R.qs_url(b, g=None if x.get("key") == first else x.get("key")))}">'
+        f'{R.esc(x.get("label", ""))}</a>' for x in gl)
+    if admin:
+        nav += ('<span class="preview-label" title="管理者としてログイン中のため下書きを表示しています。'
+                '公開するには管理画面の「公開」を押してください">(プレビュー版)</span>')
+    head = ''
+    if desc:
+        head += f'<meta name="description" content="{R.esc(desc)}">\n'
+    if canonical and status == 200:
+        head += f'<link rel="canonical" href="{R.esc(_abs_url(canonical))}">\n'
+    if admin or status != 200:
+        head += '<meta name="robots" content="noindex">\n'
+    # キャッチコピーを見出し(h1)にするのはトップページだけ。記事ページでは記事名を h1 にする
+    is_top = nav_key == first and not request.args.get('id') and not request.args.get('link')
+    resp = render_page('index.html', hero_tag='h1' if is_top else 'div', extra={
+        '@@TITLE@@': R.esc(title), '@@HEAD_EXTRA@@': head, '@@NAV@@': nav, '@@MAIN@@': main_html})
+    resp.status_code = status
+    return resp
+
+@app.route('/sitemap.xml')
+def sitemap():
+    """公開中のジャンル一覧と記事の URL 一覧（検索エンジン向け）"""
+    b, pub = base(), pub_dir()
+    gl = genres()
+    first = gl[0].get('key') if gl else ''
+    keys = [x.get('key') for x in gl]
+    urls = [(R.qs_url(b, g=None if k == first else k), None) for k in keys]
+    for a in all_articles(pub):
+        if a.get('hidden') or a.get('genre') not in keys:
+            continue
+        urls.append((R.qs_url(b, g=a.get('genre'), id=a.get('id')), a.get('updated_at')))
+    body = ['<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for u, mod in urls:
+        body.append(f'<url><loc>{R.esc(_abs_url(u))}</loc>' + (f'<lastmod>{R.esc(str(mod)[:10])}</lastmod>' if mod else '') + '</url>')
+    body.append('</urlset>')
+    return Response('\n'.join(body) + '\n', mimetype='application/xml')
+
+@app.route('/api/render', methods=['POST'])
+def api_render():
+    """管理画面の編集中プレビュー用に、ブロックを公開ページと同じ決まりで HTML にする"""
+    if not is_admin():
+        return unauthorized()
+    blk = (request.get_json(silent=True) or {}).get('block') or {}
+    clean = sanitize_block(blk) if isinstance(blk, dict) else None
+    if not clean:
+        return respond({'html': ''})
+    if clean.get('type') == 'link_from':
+        return respond({'html': R.md_text(clean.get('text'), R.bold_style_of(clean))})
+    inner = R.block_html(clean)
+    return respond({'html': inner})
 
 @app.route('/')
 def public_page():
@@ -588,7 +743,7 @@ def public_page():
                 if any(b.get('type') == 'permalink' and b.get('slug') == slug for b in a.get('blocks') or []):
                     return redirect(base() + '/?g=' + quote(a.get('genre', '')) + '&id=' + quote(a.get('id', '')), 302)
         return _simple_page(404, '404', '<h1>404</h1><p>指定の記事は見つかりませんでした。</p><p><a href="' + base() + '/">トップページへ</a></p>')
-    return render_page('index.html', preview=admin)
+    return render_public(admin)
 
 @app.route('/index.php')
 def legacy_index():

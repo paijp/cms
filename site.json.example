@@ -4,6 +4,11 @@
     "_base_path": "任意。サブパスに配置する場合の接頭辞（例: /kex）。ルート配置なら省略。nginx は接頭辞付きのまま proxy_pass する",
     "base_path": "",
 
+    "_public_url": "任意。検索エンジン向けの正式なURL（canonical・サイトマップに使う）。例: https://example.com や https://example.com/sub。未設定ならアクセスされたURL",
+    "public_url": "",
+    "_timezone": "任意。投稿日などの表示に使うタイムゾーン（既定 Asia/Tokyo）",
+    "timezone": "Asia/Tokyo",
+
     "site_name": "サンプル株式会社",
     "_site_name_html": "任意。公開ページのロゴ部分をHTMLで指定（例: <span class=\"brand-accent\">サンプル</span>株式会社）。未設定なら site_name を表示",
     "_tagline": "任意。公開ページのヘッダー下に大きく表示するキャッチコピー（tagline_html ならHTML可）。未設定なら非表示",

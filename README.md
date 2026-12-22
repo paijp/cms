@@ -192,3 +192,14 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 
 記事に「YouTube動画」ブロックを置き、YouTube の URL（`watch?v=`、`youtu.be/`、`shorts/`、`live/`、YouTube Studio の `studio.youtube.com/video/…` など）を貼り付けると、動画が埋め込まれます。
 保存されるのは動画IDだけで、埋め込みはプライバシー強化モード（youtube-nocookie.com）を使います。画面幅に合わせて 16:9 で表示されます。「動画の長さ」を入力すると、キャプションの横に「▶ 3:25」のように表示されます（YouTube の埋め込みでは再生前に長さが出ないため手入力）。
+
+## 公開ページの表示（サーバ側で HTML を作成）
+
+公開ページは、サーバが記事の本文入りの HTML を作って返します（`render.py`）。JavaScript を動かさない検索エンジンにも本文が届き、回線が不安定でも「読み込み中」で止まりません。
+
+- ジャンルのタブ・記事カード・「一覧へ」などは普通のリンクです。URL の形（`?g=…&id=…`、`?g=…&link=…`、`?topic=…`）は従来どおりです。
+- JavaScript を使うのはお問い合わせフォームの送信と入力チェックだけです。
+- 記事ページの `<title>` は「記事名 | サイト名」、本文の冒頭を説明文（meta description）にします。
+- `sitemap.xml`（サブパス配置なら `/sub/sitemap.xml`）に公開中のジャンルと記事の URL を出します。Google Search Console / Bing Webmaster Tools で登録してください。
+- `site.json` の `public_url` を設定すると、canonical とサイトマップの URL がそのドメインになります（同じ内容が複数のドメインで見える場合に、正式な方を検索エンジンに伝えます）。
+- 管理画面の編集中プレビューも `/api/render` 経由で同じ `render.py` を使います。新しいブロックの種類は `render.py` の `block_html` に追加してください。
