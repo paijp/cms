@@ -164,6 +164,7 @@ main { flex: 1; padding: 2rem; max-width: 960px; margin: 0 auto; width: 100%; }
 }
 .yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
 .yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.log-css { color: #1e8449; font-weight: 700; }
 .modal-header { padding: 1rem 1.5rem; font-weight: 700; color: #1a2a3a; border-bottom: 1px solid #dde2ea; }
 .modal-body { padding: 1rem 1.5rem; overflow: auto; flex: 1; }
 .modal-body pre { font-size: .78rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; }
@@ -498,7 +499,9 @@ async function openAccessLog() {
     pre.textContent = '読み込み中...';
     const url = sel.value ? API + '?access_log_archive=' + encodeURIComponent(sel.value) : API + '?access_log=1&days=30';
     const res = await fetch(url);
-    pre.textContent = (await res.text()) || '（該当データなし）';
+    const text = await res.text();
+    // CSS の読み込み（css）を色付きで表示する
+    pre.innerHTML = text ? esc(text).replace(/(^|[)\s])css(?=\(|$|\s)/gm, '$1<span class="log-css">css</span>') : '（該当データなし）';
   };
   sel.onchange = show;
   show();

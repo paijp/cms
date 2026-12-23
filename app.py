@@ -510,7 +510,8 @@ def build_access_report(days=30, gap_min=30):
         prefix = '[admin] ' if any(e[4] for e in s) else ''
         parts, prev_label, prev_t = [], None, None
         for e in s:
-            if e[3] is None or e[3] == prev_label:
+            # 同じページの連続は、すぐ後（再読み込みの二重送信など）だけまとめる。時間が空いていれば別に表示する
+            if e[3] is None or (e[3] == prev_label and e[2] - prev_t < 10):
                 continue
             if prev_t is not None:
                 parts[-1] += f'({int(e[2] - prev_t)})'
