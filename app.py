@@ -508,15 +508,15 @@ def build_access_report(days=30, gap_min=30):
             out.append(f'** {date}')
             cur_date = date
         prefix = '[admin] ' if any(e[4] for e in s) else ''
-        parts, prev_label, prev_t = [], None, None
+        parts, prev_t = [], None
         for e in s:
-            # 同じページの連続は、すぐ後（再読み込みの二重送信など）だけまとめる。時間が空いていれば別に表示する
-            if e[3] is None or (e[3] == prev_label and e[2] - prev_t < 10):
+            # 同じページの連続（再読み込みなど）もまとめずにそのまま表示する
+            if e[3] is None:
                 continue
             if prev_t is not None:
                 parts[-1] += f'({int(e[2] - prev_t)})'
             parts.append(e[3])
-            prev_label, prev_t = e[3], e[2]
+            prev_t = e[2]
         out.append(f"{dt.strftime('%H:%M')} {prefix}{''.join(parts)}")
     return '\n'.join(out) + ('\n' if out else '')
 
