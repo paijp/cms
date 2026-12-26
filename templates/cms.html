@@ -490,7 +490,7 @@ async function openPublishModal() {
 document.getElementById('btnModalClose').onclick = () => document.getElementById('modalOverlay').classList.remove('show');
 
 /* アクセスログの色付け。css の読み込みは緑、来る前にいた外部サイト([ドメイン]ページ)は青、人の閲覧ではなさそうな行は淡色にする。
-   淡色: ボットと名乗るもの([bot]) と、css を読んでいないもの。
+   淡色: ボットと名乗るもの([bot]) と、最初の3件に css がないもの（ブラウザなら最初のページの直後に css を読む）。
    css の記録を始める前の行には css が無いので、最も古い css の行より前は css の有無で判断しない（行は新しい順） */
 function accessLogHTML(text) {
   const cssRe = /(^|[)\]\s])css(?=\(|$|\s)/g;
@@ -501,7 +501,8 @@ function accessLogHTML(text) {
     const html = esc(l).replace(cssRe, '$1<span class="log-css">css</span>')
       .replace(/\[[^\]\s]+\](?=\S)/g, '<span class="log-ref">$&</span>');
     if (!/^\d\d:\d\d /.test(l)) return html;
-    const noCss = i < oldestCss && l.search(cssRe) < 0 && !l.includes('[admin]') && !l.includes('contact:sent');
+    const head = l.replace(/^\d\d:\d\d (\[(admin|bot)\] )*/, '').split(/\(\d+\)/).slice(0, 3);
+    const noCss = i < oldestCss && !head.some(x => /(^|\])css$/.test(x)) && !l.includes('[admin]') && !l.includes('contact:sent');
     return l.includes('[bot]') || noCss ? `<span class="log-dim">${html}</span>` : html;
   }).join('\n');
 }
