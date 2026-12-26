@@ -363,6 +363,10 @@ PUBLIC_CSS = 'site.css'
 ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check',
                 'access_log', 'access_log_archive', 'reorder', 'duplicate', 'include_hidden')
 
+# User-Agent でボットや自動取得ツールだと名乗っているもの（Cubot は Android 端末の名前なので除く）
+BOT_UA_RE = re.compile(r'(?<!cu)bot|crawl|spider|slurp|headless|facebookexternalhit|curl/|wget/|python|'
+                       r'go-http-client|okhttp|libwww|httpclient|\+https?://', re.I)
+
 def _short_ua(ua):
     m = re.search(r'(Edg|OPR|Chrome|Firefox|Safari)/(\d+)', ua)
     if m:
@@ -476,10 +480,10 @@ def build_access_report(days=30, gap_min=30):
                 if method == 'POST' and u.path == '/api/contact':
                     label = 'contact:sent'
                 if (method == 'GET' or label == 'contact:sent') and label is not None:
-                    events.append((ip, _short_ua(ua), t, label, admin))
+                    events.append((ip, _short_ua(ua), t, label, admin, bool(BOT_UA_RE.search(ua))))
                 elif admin:
                     # ページラベルは付かないが、セッションを管理者と印付けるためのマーカー
-                    events.append((ip, _short_ua(ua), t, None, True))
+                    events.append((ip, _short_ua(ua), t, None, True, bool(BOT_UA_RE.search(ua))))
     if not readable:
         return f'アクセスログを読み取れません: {LOG_PATH}\n'
     # (ip, ua) でグルーピング → ギャップでセッション区切り
@@ -508,6 +512,8 @@ def build_access_report(days=30, gap_min=30):
             out.append(f'** {date}')
             cur_date = date
         prefix = '[admin] ' if any(e[4] for e in s) else ''
+        if any(e[5] for e in s):
+            prefix += '[bot] '
         parts, prev_t = [], None
         for e in s:
             # 同じページの連続（再読み込みなど）もまとめずにそのまま表示する

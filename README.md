@@ -204,3 +204,5 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 - `sitemap.xml`（サブパス配置なら `/sub/sitemap.xml`）に公開中のジャンルと記事の URL を出します。Google Search Console / Bing Webmaster Tools で登録してください。
 - `site.json` の `public_url` を設定すると、canonical とサイトマップの URL がそのドメインになります（同じ内容が複数のドメインで見える場合に、正式な方を検索エンジンに伝えます）。
 - 管理画面の編集中プレビューも `/api/render` 経由で同じ `render.py` を使います。新しいブロックの種類は `render.py` の `block_html` に追加してください。
+
+管理画面のアクセスログでは、User-Agent でボットと名乗る訪問（`[bot]`）と、`css` を読んでいない訪問を淡色で表示します（`[admin]` と `contact:sent` のある行、`css` の記録を始める前の行は除く）。
