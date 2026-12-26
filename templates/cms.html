@@ -165,7 +165,8 @@ main { flex: 1; padding: 2rem; max-width: 960px; margin: 0 auto; width: 100%; }
 .yt-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; overflow: hidden; }
 .yt-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .log-css { color: #1e8449; font-weight: 700; }
-.log-dim, .log-dim .log-css { color: #b4bac2; font-weight: 400; }
+.log-ref { color: #1c6fa8; }
+.log-dim, .log-dim span { color: #b4bac2; font-weight: 400; }
 .modal-header { padding: 1rem 1.5rem; font-weight: 700; color: #1a2a3a; border-bottom: 1px solid #dde2ea; }
 .modal-body { padding: 1rem 1.5rem; overflow: auto; flex: 1; }
 .modal-body pre { font-size: .78rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace; }
@@ -488,16 +489,17 @@ async function openPublishModal() {
 }
 document.getElementById('btnModalClose').onclick = () => document.getElementById('modalOverlay').classList.remove('show');
 
-/* アクセスログの色付け。css の読み込みは緑、人の閲覧ではなさそうな行は淡色にする。
+/* アクセスログの色付け。css の読み込みは緑、来る前にいた外部サイト([ドメイン]ページ)は青、人の閲覧ではなさそうな行は淡色にする。
    淡色: ボットと名乗るもの([bot]) と、css を読んでいないもの。
    css の記録を始める前の行には css が無いので、最も古い css の行より前は css の有無で判断しない（行は新しい順） */
 function accessLogHTML(text) {
-  const cssRe = /(^|[)\s])css(?=\(|$|\s)/g;
+  const cssRe = /(^|[)\]\s])css(?=\(|$|\s)/g;
   const lines = text.split('\n');
   let oldestCss = -1;
   lines.forEach((l, i) => { if (l.search(cssRe) >= 0) oldestCss = i; });
   return lines.map((l, i) => {
-    const html = esc(l).replace(cssRe, '$1<span class="log-css">css</span>');
+    const html = esc(l).replace(cssRe, '$1<span class="log-css">css</span>')
+      .replace(/\[[^\]\s]+\](?=\S)/g, '<span class="log-ref">$&</span>');
     if (!/^\d\d:\d\d /.test(l)) return html;
     const noCss = i < oldestCss && l.search(cssRe) < 0 && !l.includes('[admin]') && !l.includes('contact:sent');
     return l.includes('[bot]') || noCss ? `<span class="log-dim">${html}</span>` : html;

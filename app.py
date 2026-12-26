@@ -50,7 +50,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote, urlparse
 
 import render as R
-from flask import Flask, Response, g, jsonify, redirect, request, send_from_directory
+from flask import Flask, Response, g, has_request_context, jsonify, redirect, request, send_from_directory
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE_DIR = os.path.join(BASE_DIR, 'templates')
@@ -368,22 +368,33 @@ BOT_UA_RE = re.compile(r'(?<!cu)bot|crawl|spider|slurp|headless|facebookexternal
                        r'go-http-client|okhttp|libwww|httpclient|\+https?://', re.I)
 
 # 本物のブラウザが Google 検索から来ると Referer はここまでしか付かない（/search?... まで付くのは偽装とみなす）
-GOOGLE_REF_RE = re.compile(r'^https://www\.google\.[a-z]{2,3}(\.[a-z]{2})?/$')
+GOOGLE_REF_RE = re.compile(r'^https://(www\.google\.[a-z]{2,3}(?:\.[a-z]{2})?)/$')
+REF_HOST_RE = re.compile(r'^[a-z][a-z0-9+.\-]*://([a-z0-9.\-]{1,100})(?::\d+)?(/[^?#]*)?', re.I)
 
-def _from_google(session, google_hits):
-    """Google 検索から来た閲覧らしいか。Referer は偽装できるので、css も読んでいることを条件にする。
+def _own_host():
+    host = urlparse(cfg().get('public_url') or '').hostname or (request.host.split(':')[0] if has_request_context() else '')
+    return host.lower().removeprefix('www.')
+
+def _external_ref(ref, own):
+    """Referer が外部サイトならそのドメイン、自サイト内や無しなら ''"""
+    m = REF_HOST_RE.match(ref or '')
+    if not m:
+        return ''
+    host, path, bp = m.group(1).lower(), m.group(2) or '/', base()
+    if host.removeprefix('www.') == own or (bp and path.startswith(bp + '/')):
+        return ''
+    return host
+
+def _prefetch_ref(e, session, google_hits):
+    """ページなしで css から始まる訪問について、先読み元とみられるドメインを返す。
     Chrome は検索結果のページを Google の中継サーバ経由で先読みすることがあり、そのときはページだけ別の IP に
-    記録される。ページなしで css から始まる場合は、5分以内（先読みの有効期間）の同じ UA の先読みを本人とみなす"""
-    pages = [e for e in session if e[3] not in (None, 'css')]
-    for c in session:
-        if c[3] != 'css':
-            continue
-        if any(0 <= c[2] - e[2] <= 30 and GOOGLE_REF_RE.match(e[7]) for e in pages):
-            return True
-        if not any(0 <= c[2] - e[2] <= 30 for e in pages) and any(
-                0 <= c[2] - h[2] <= 300 and h[0] != c[0] and h[6] == c[6] for h in google_hits):
-            return True
-    return False
+    記録される。5分以内（先読みの有効期間）に同じ UA の先読みがあれば本人とみなす（推測なので ? を付けて表示する）"""
+    if any(x[3] not in (None, 'css') and 0 <= e[2] - x[2] <= 30 for x in session):
+        return ''
+    for h in reversed(google_hits):
+        if 0 <= e[2] - h[2] <= 300 and h[0] != e[0] and h[6] == e[6]:
+            return GOOGLE_REF_RE.match(h[7]).group(1) + '?'
+    return ''
 
 def _short_ua(ua):
     m = re.search(r'(Edg|OPR|Chrome|Firefox|Safari)/(\d+)', ua)
@@ -519,6 +530,8 @@ def build_access_report(days=30, gap_min=30):
         sessions.append(cur)
     sessions.sort(key=lambda s: s[0][2], reverse=True)
     google_hits = [e for e in events if e[3] not in (None, 'css') and not e[5] and GOOGLE_REF_RE.match(e[7])]
+    google_hits.sort(key=lambda e: e[2])
+    own = _own_host()
     out, cur_date = [], ''
     for s in sessions:
         if all(e[3] is None for e in s):
@@ -533,8 +546,6 @@ def build_access_report(days=30, gap_min=30):
         prefix = '[admin] ' if any(e[4] for e in s) else ''
         if any(e[5] for e in s):
             prefix += '[bot] '
-        elif _from_google(s, google_hits):
-            prefix += '[google] '
         parts, prev_t = [], None
         for e in s:
             # 同じページの連続（再読み込みなど）もまとめずにそのまま表示する
@@ -542,7 +553,9 @@ def build_access_report(days=30, gap_min=30):
                 continue
             if prev_t is not None:
                 parts[-1] += f'({int(e[2] - prev_t)})'
-            parts.append(e[3])
+            # 外部サイトから来たときは、そのドメインをページの前に付ける（訪問の途中でも）
+            host = _prefetch_ref(e, s, google_hits) if e[3] == 'css' else _external_ref(e[7], own)
+            parts.append((f'[{host}]' if host else '') + e[3])
             prev_t = e[2]
         out.append(f"{dt.strftime('%H:%M')} {prefix}{''.join(parts)}")
     return '\n'.join(out) + ('\n' if out else '')
