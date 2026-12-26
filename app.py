@@ -357,7 +357,7 @@ def publish_drafts(pub, draft):
 # ---------------------------------------------------------------- アクセスログ集計
 
 LOG_PATH = os.environ.get('CMS_ACCESS_LOG', '/var/log/nginx/access.log')
-LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "[^"]*" "([^"]*)"(?: "([^"]*)")?')
+LOG_RE = re.compile(r'^(\S+) \S+ \S+ \[([^\]]+)\] "(\S+) (\S+) HTTP/[\d.]+" (\d+) \S+ "([^"]*)" "([^"]*)"(?: "([^"]*)")?')
 API_PATHS = ('/api/articles', '/api/articles.php')
 PUBLIC_CSS = 'site.css'
 ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check',
@@ -366,6 +366,24 @@ ADMIN_PARAMS = ('diff', 'publish', 'export', 'permalink_check', 'short_id_check'
 # User-Agent でボットや自動取得ツールだと名乗っているもの（Cubot は Android 端末の名前なので除く）
 BOT_UA_RE = re.compile(r'(?<!cu)bot|crawl|spider|slurp|headless|facebookexternalhit|curl/|wget/|python|'
                        r'go-http-client|okhttp|libwww|httpclient|\+https?://', re.I)
+
+# 本物のブラウザが Google 検索から来ると Referer はここまでしか付かない（/search?... まで付くのは偽装とみなす）
+GOOGLE_REF_RE = re.compile(r'^https://www\.google\.[a-z]{2,3}(\.[a-z]{2})?/$')
+
+def _from_google(session, google_hits):
+    """Google 検索から来た閲覧らしいか。Referer は偽装できるので、css も読んでいることを条件にする。
+    Chrome は検索結果のページを Google の中継サーバ経由で先読みすることがあり、そのときはページだけ別の IP に
+    記録される。ページなしで css から始まる場合は、5分以内（先読みの有効期間）の同じ UA の先読みを本人とみなす"""
+    pages = [e for e in session if e[3] not in (None, 'css')]
+    for c in session:
+        if c[3] != 'css':
+            continue
+        if any(0 <= c[2] - e[2] <= 30 and GOOGLE_REF_RE.match(e[7]) for e in pages):
+            return True
+        if not any(0 <= c[2] - e[2] <= 30 for e in pages) and any(
+                0 <= c[2] - h[2] <= 300 and h[0] != c[0] and h[6] == c[6] for h in google_hits):
+            return True
+    return False
 
 def _short_ua(ua):
     m = re.search(r'(Edg|OPR|Chrome|Firefox|Safari)/(\d+)', ua)
@@ -453,7 +471,7 @@ def build_access_report(days=30, gap_min=30):
                 m = LOG_RE.match(line)
                 if not m:
                     continue
-                ip, ts, method, path, status, ua, xff = m.groups()
+                ip, ts, method, path, status, ref, ua, xff = m.groups()
                 if ip in proxies and xff and xff != '-':
                     ip = xff.split(',')[-1].strip()
                 # サブパス配置時は自サイトの行だけを対象にし、接頭辞を外して判定する
@@ -480,10 +498,10 @@ def build_access_report(days=30, gap_min=30):
                 if method == 'POST' and u.path == '/api/contact':
                     label = 'contact:sent'
                 if (method == 'GET' or label == 'contact:sent') and label is not None:
-                    events.append((ip, _short_ua(ua), t, label, admin, bool(BOT_UA_RE.search(ua))))
+                    events.append((ip, _short_ua(ua), t, label, admin, bool(BOT_UA_RE.search(ua)), ua, ref))
                 elif admin:
                     # ページラベルは付かないが、セッションを管理者と印付けるためのマーカー
-                    events.append((ip, _short_ua(ua), t, None, True, bool(BOT_UA_RE.search(ua))))
+                    events.append((ip, _short_ua(ua), t, None, True, bool(BOT_UA_RE.search(ua)), ua, ref))
     if not readable:
         return f'アクセスログを読み取れません: {LOG_PATH}\n'
     # (ip, ua) でグルーピング → ギャップでセッション区切り
@@ -500,6 +518,7 @@ def build_access_report(days=30, gap_min=30):
     if cur:
         sessions.append(cur)
     sessions.sort(key=lambda s: s[0][2], reverse=True)
+    google_hits = [e for e in events if e[3] not in (None, 'css') and not e[5] and GOOGLE_REF_RE.match(e[7])]
     out, cur_date = [], ''
     for s in sessions:
         if all(e[3] is None for e in s):
@@ -514,6 +533,8 @@ def build_access_report(days=30, gap_min=30):
         prefix = '[admin] ' if any(e[4] for e in s) else ''
         if any(e[5] for e in s):
             prefix += '[bot] '
+        elif _from_google(s, google_hits):
+            prefix += '[google] '
         parts, prev_t = [], None
         for e in s:
             # 同じページの連続（再読み込みなど）もまとめずにそのまま表示する

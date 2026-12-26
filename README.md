@@ -206,3 +206,5 @@ nginx のログは数日〜数週間で消えるため、管理画面のアク�
 - 管理画面の編集中プレビューも `/api/render` 経由で同じ `render.py` を使います。新しいブロックの種類は `render.py` の `block_html` に追加してください。
 
 管理画面のアクセスログでは、User-Agent でボットと名乗る訪問（`[bot]`）と、`css` を読んでいない訪問を淡色で表示します（`[admin]` と `contact:sent` のある行、`css` の記録を始める前の行は除く）。
+
+`[google]` は Google 検索から来たとみられる訪問です。Referer が `https://www.google.com/` など（`/search?…` まで付いたものは偽装とみなす）で、`css` も読んでいることを条件にしています。Chrome の先読み（ページだけ別の IP で記録される）にも対応しています。
