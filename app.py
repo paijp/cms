@@ -369,15 +369,25 @@ BOT_UA_RE = re.compile(r'(?<!cu)bot|crawl|spider|slurp|headless|facebookexternal
 
 # 本物のブラウザが Google 検索から来ると Referer はここまでしか付かない（/search?... まで付くのは偽装とみなす）
 GOOGLE_REF_RE = re.compile(r'^https://(www\.google\.[a-z]{2,3}(?:\.[a-z]{2})?)/$')
-REF_HOST_RE = re.compile(r'^[a-z][a-z0-9+.\-]*://([a-z0-9.\-]{1,100})(?::\d+)?(/[^?#]*)?', re.I)
+# ドメインは英数字とハイフンだけのラベルをドットでつないだもの。直後は :ポート・/・?・#・末尾のどれか
+REF_HOST_RE = re.compile(r'^[a-z][a-z0-9+.\-]{0,30}://'
+                         r'(?=[a-z0-9.\-]{1,100}(?:[:/?#]|\Z))'
+                         r'([a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?)*)'
+                         r'(?::\d{1,5})?(?:(/[^?#]*)|[?#]|\Z)', re.I)
+REF_MAX = 1000
+REF_BAD_RE = re.compile(r'[^\x21-\x7e]|[<>"\'`\\]')     # URL に生では現れない文字（nginx は制御文字などを \xHH と書く）
+LOG_WORD_RE = re.compile(r'[A-Za-z0-9_\-]{1,64}\Z')
 
 def _own_host():
     host = urlparse(cfg().get('public_url') or '').hostname or (request.host.split(':')[0] if has_request_context() else '')
     return host.lower().removeprefix('www.')
 
 def _external_ref(ref, own):
-    """Referer が外部サイトならそのドメイン、自サイト内や無しなら ''"""
-    m = REF_HOST_RE.match(ref or '')
+    """Referer が外部サイトならそのドメイン。自サイト内・無し・長すぎるもの・不正な文字を含むものは ''"""
+    ref = ref or ''
+    if len(ref) > REF_MAX or REF_BAD_RE.search(ref):
+        return ''
+    m = REF_HOST_RE.match(ref)
     if not m:
         return ''
     host, path, bp = m.group(1).lower(), m.group(2) or '/', base()
@@ -407,7 +417,8 @@ def _short_ua(ua):
 
 def _page_label(path, short_map):
     u = urlparse(path)
-    q = {k: v[0] for k, v in parse_qs(u.query, keep_blank_values=True).items()}
+    # URL は誰でも自由に書けるので、改行などで偽のログ行を作られないよう、想定外の文字を含む値は ? にする
+    q = {k: v[0] if LOG_WORD_RE.match(v[0]) else '?' for k, v in parse_qs(u.query, keep_blank_values=True).items()}
     def art(i, fallback):
         m = short_map.get(i)
         return f"{m['genre']}/{m['short_id']}" if m else fallback
