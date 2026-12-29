@@ -504,7 +504,8 @@ def build_access_report(days=30, gap_min=30):
                     path = path[len(bp):] or '/'
                     if path.startswith('?'):
                         path = '/' + path
-                if status[0] not in '23':
+                # 301 は http→https などの自動転送。転送先のページと二重になるので数えない（?topic= の 302 は残す）
+                if status[0] not in '23' or status == '301':
                     continue
                 try:
                     t = datetime.strptime(ts, '%d/%b/%Y:%H:%M:%S %z').timestamp()
