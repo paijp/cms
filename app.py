@@ -50,6 +50,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, quote, urlparse
 
 import render as R
+from imgsize import file_image_size
 from flask import Flask, Response, g, has_request_context, jsonify, redirect, request, send_from_directory
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -1150,18 +1151,10 @@ def save_genres(body, pub, draft):
 
 def image_info(path):
     """(mime, ext, width, height) を返す。対応外なら None"""
-    try:
-        from PIL import Image
-    except ImportError:
-        return None
     kinds = {'JPEG': ('image/jpeg', 'jpg'), 'PNG': ('image/png', 'png'),
              'GIF': ('image/gif', 'gif'), 'WEBP': ('image/webp', 'webp')}
-    try:
-        with Image.open(path) as im:
-            k = kinds.get(im.format)
-            return (k[0], k[1], im.width, im.height) if k else None
-    except Exception:
-        return None
+    size = file_image_size(path)
+    return kinds[size[0]] + size[1:] if size else None
 
 def pdf_info(path):
     """PDF なら image_info と同じ形 (mime, 拡張子, 幅, 高さ) を返す。先頭の %PDF- で判定"""
